@@ -6,6 +6,7 @@
 #include "Fingerprint.h"
 
 #include <android-base/logging.h>
+#include <android-base/properties.h>
 
 namespace aidl::android::hardware::biometrics::fingerprint {
 
@@ -33,20 +34,39 @@ ndk::ScopedAStatus Fingerprint::getSensorProps(std::vector<SensorProps>* out) {
     common::CommonProps commonProps = {0, common::SensorStrength::STRONG, MAX_ENROLLMENTS_PER_USER,
                                        componentInfo};
 
-    *out = {{
-            commonProps,
-            FingerprintSensorType::UNDER_DISPLAY_OPTICAL,
-            {{
-                    .sensorLocationX = 558,
-                    .sensorLocationY = 1848,
-                    .sensorRadius = 107,
-            }},
-            false /* supportsNavigationGestures */,
-            false /* supportsDetectInteraction */,
-            false /* halHandlesDisplayTouches */,
-            true /* halControlsIllumination */,
-            std::nullopt,
-    }};
+    const bool isUdfps = ::android::base::GetBoolProperty(
+            "ro.vendor.feature.zte_underscreen_fingerprint_enable", true);
+    if (isUdfps) {
+        *out = {{
+                commonProps,
+                FingerprintSensorType::UNDER_DISPLAY_OPTICAL,
+                {{
+                        .sensorLocationX = 558,
+                        .sensorLocationY = 1848,
+                        .sensorRadius = 107,
+                }},
+                false /* supportsNavigationGestures */,
+                false /* supportsDetectInteraction */,
+                false /* halHandlesDisplayTouches */,
+                true /* halControlsIllumination */,
+                std::nullopt,
+        }};
+    } else {
+        *out = {{
+                commonProps,
+                FingerprintSensorType::POWER_BUTTON,
+                {{
+                        .sensorLocationX = 0,
+                        .sensorLocationY = 0,
+                        .sensorRadius = 0,
+                }},
+                false /* supportsNavigationGestures */,
+                false /* supportsDetectInteraction */,
+                false /* halHandlesDisplayTouches */,
+                false /* halControlsIllumination */,
+                std::nullopt,
+        }};
+    }
 
     return ndk::ScopedAStatus::ok();
 }
