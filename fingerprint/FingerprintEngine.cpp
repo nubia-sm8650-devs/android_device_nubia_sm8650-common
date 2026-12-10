@@ -8,6 +8,7 @@
 #include "fingerprint.h"
 
 #include <android-base/logging.h>
+#include <android-base/properties.h>
 
 #include <errno.h>
 #include <fcntl.h>
@@ -59,10 +60,18 @@ static bool readBool(int fd, bool fallback) {
 
 };  // namespace
 
-FingerprintEngine::FingerprintEngine() : mDevice(openHal(nullptr, "fingerprint.gf95xx")) {
+FingerprintEngine::FingerprintEngine()
+    : mDevice(openHal(nullptr,
+                      ::android::base::GetBoolProperty(
+                              "ro.vendor.feature.zte_underscreen_fingerprint_enable", true)
+                              ? "fingerprint.gf95xx"
+                              : "fingerprint.silead")) {
     sInstance = this;
 
-    mFodUiThread = std::thread([this]() { fodUiThreadLoop(); });
+    if (::android::base::GetBoolProperty(
+                "ro.vendor.feature.zte_underscreen_fingerprint_enable", true)) {
+        mFodUiThread = std::thread([this]() { fodUiThreadLoop(); });
+    }
 }
 
 void FingerprintEngine::sendFingerDownLocked() {
@@ -211,6 +220,11 @@ fingerprint_device_t* FingerprintEngine::openHal(const char* class_name, const c
 void FingerprintEngine::setActiveGroup(int userId) {
     LOG(INFO) << __func__;
 
+    if (mDevice == nullptr) {
+        LOG(ERROR) << "No valid device";
+        return;
+    }
+
     mDevice->setActiveGroup(mDevice, userId);
 }
 
@@ -219,6 +233,12 @@ void FingerprintEngine::generateChallengeImpl() {
 
     std::unique_lock<std::mutex> lock(mMutex);
     CHECK(mCb != nullptr);
+
+    if (mDevice == nullptr) {
+        LOG(ERROR) << "No valid device";
+        mCb->onError(Error::UNABLE_TO_PROCESS, 0 /* vendorError */);
+        return;
+    }
 
     discardStaleMessages();
 
@@ -257,6 +277,12 @@ void FingerprintEngine::revokeChallengeImpl(int64_t challenge) {
 
     std::unique_lock<std::mutex> lock(mMutex);
     CHECK(mCb != nullptr);
+
+    if (mDevice == nullptr) {
+        LOG(ERROR) << "No valid device";
+        mCb->onError(Error::UNABLE_TO_PROCESS, 0 /* vendorError */);
+        return;
+    }
 
     discardStaleMessages();
 
@@ -350,6 +376,12 @@ void FingerprintEngine::enrollImpl(const keymaster::HardwareAuthToken& hat,
     std::unique_lock<std::mutex> lock(mMutex);
     CHECK(mCb != nullptr);
 
+    if (mDevice == nullptr) {
+        LOG(ERROR) << "No valid device";
+        mCb->onError(Error::UNABLE_TO_PROCESS, 0 /* vendorError */);
+        return;
+    }
+
     discardStaleMessages();
 
     hw_auth_token_t authToken;
@@ -397,6 +429,12 @@ void FingerprintEngine::authenticateImpl(int64_t operationId, const std::future<
 
     std::unique_lock<std::mutex> lock(mMutex);
     CHECK(mCb != nullptr);
+
+    if (mDevice == nullptr) {
+        LOG(ERROR) << "No valid device";
+        mCb->onError(Error::UNABLE_TO_PROCESS, 0 /* vendorError */);
+        return;
+    }
 
     discardStaleMessages();
 
@@ -459,6 +497,11 @@ void FingerprintEngine::enumerateEnrollmentsImpl() {
     discardStaleMessages();
 
     std::vector<int32_t> enrollmentIds;
+    if (mDevice == nullptr) {
+        LOG(ERROR) << "No valid device";
+        mCb->onEnrollmentsEnumerated(enrollmentIds);
+        return;
+    }
 
     int error = mDevice->enumerate(mDevice);
     if (error) {
@@ -493,6 +536,11 @@ void FingerprintEngine::removeEnrollmentsImpl(const std::vector<int32_t>& enroll
 
     std::unique_lock<std::mutex> lock(mMutex);
     CHECK(mCb != nullptr);
+
+    if (mDevice == nullptr) {
+        LOG(ERROR) << "No valid device";
+        return;
+    }
 
     discardStaleMessages();
 
@@ -536,6 +584,12 @@ void FingerprintEngine::getAuthenticatorIdImpl() {
     std::unique_lock<std::mutex> lock(mMutex);
     CHECK(mCb != nullptr);
 
+    if (mDevice == nullptr) {
+        LOG(ERROR) << "No valid device";
+        mCb->onAuthenticatorIdRetrieved(0);
+        return;
+    }
+
     discardStaleMessages();
 
     uint64_t error = mDevice->getAuthenticatorId(mDevice);
@@ -566,6 +620,12 @@ void FingerprintEngine::invalidateAuthenticatorIdImpl() {
 
     std::unique_lock<std::mutex> lock(mMutex);
     CHECK(mCb != nullptr);
+
+    if (mDevice == nullptr) {
+        LOG(ERROR) << "No valid device";
+        mCb->onAuthenticatorIdInvalidated(0);
+        return;
+    }
 
     discardStaleMessages();
 
