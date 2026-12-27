@@ -21,6 +21,7 @@ class FanTileService : TileService() {
         val currentState = getInt(this, FanController.KEY_FAN_ENABLE, 0) == 1
 
         FanController.setFanEnabled(this, !currentState)
+        FanController.updateFan(this)
 
         updateQsState()
     }
